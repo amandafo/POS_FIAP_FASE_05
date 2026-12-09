@@ -20,3 +20,9 @@ O AWS Academy negou `rds:CreateDBInstanceReadReplica`. Neste perfil o standby us
 4. Abra o fluxo de incidente de acordo com a prioridade e comunique o resultado. Após uma falha real, mantenha o acesso de escrita da região antiga isolado até reconciliar dados e eventos a partir da região que assumiu. Realize a volta em uma janela aprovada.
 
 O SQS é regional. A recuperação preserva os registros do outbox que estavam pendentes no checkpoint. Eventos fora desse ponto precisam de reconciliação. Uma fila Standard pode entregar a mesma mensagem mais de uma vez. Consumidores usam o ID estável do evento para deduplicação.
+
+## Resultado do corte de teste
+
+Na janela de 9 de dezembro de 2026, o standby confirmou a primeira nova doação em **96,48 segundos**. As três doações de referência foram recuperadas sem perda na amostra, com RPO observado de **0 segundo**. A repetição de cada chave de idempotência retornou o ID já registrado. O evento da nova doação foi recebido na fila de us-west-2.
+
+Esse resultado usa um checkpoint controlado e uma amostra de dados fictícios. O RPO de operação continua sujeito ao intervalo, à duração e ao sucesso do último checkpoint.
