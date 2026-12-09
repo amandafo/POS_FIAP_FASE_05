@@ -10,6 +10,12 @@ SolidaryTech reúne as APIs de cadastro de ONGs, processamento de doações e ca
 
 A criação de doações aceita `Idempotency-Key`. A primeira requisição registra a doação e o evento em uma transação. Repetir a chave com o mesmo conteúdo devolve a mesma doação, com `Idempotent-Replayed: true`. Alterar o conteúdo devolve HTTP 409. O evento pode ser reenviado pelo SQS e tem um ID para deduplicação.
 
+## Entrega
+
+- [Relatório de entrega em PDF](https://github.com/amandafo/POS_FIAP_FASE_05/releases/download/fase-05-entrega/RELATORIO_SOLIDARYTECH.pdf)
+- [Vídeo de demonstração](https://github.com/amandafo/POS_FIAP_FASE_05/releases/download/fase-05-entrega/SOLIDARYTECH_DEMONSTRACAO.mp4)
+- [Guia de validação](docs/VALIDACAO.md)
+
 ## Desenvolvimento local
 
 Execute com Docker, Compose, Python 3 e AWS CLI. O ambiente local usa PostgreSQL, ElasticMQ e DynamoDB Local.
