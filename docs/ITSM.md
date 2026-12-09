@@ -23,4 +23,4 @@ Selecione desvio de limite superior e janela de agregação de um minuto. Gere t
 
 Um incidente de doações recebe prioridade alta quando o sucesso sai da meta e o impacto é confirmado pela sonda. Registre o horário de detecção, responsável, sintomas, alterações tentadas e evidência de recuperação. O runbook da operação regional está no [PCN](PCN.md).
 
-O comando `python3 scripts/newrelic.py --trace-id TRACE --policy-id ID` valida o trace e a amostra antes de criar a condição por NerdGraph. Defina a chave de usuário e o ID da conta fora do Git. [NerdGraph](https://docs.newrelic.com/docs/apis/nerdgraph/examples/nerdgraph-api-nrql-condition-alerts/)
+O comando `python3 scripts/newrelic.py --trace-id TRACE --configure` valida o trace e a amostra antes de criar a condição por NerdGraph. Defina a chave de usuário e o ID da conta fora do Git. [NerdGraph](https://docs.newrelic.com/docs/apis/nerdgraph/examples/nerdgraph-api-nrql-condition-alerts/)

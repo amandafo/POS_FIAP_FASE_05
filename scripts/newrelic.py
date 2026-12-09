@@ -30,6 +30,7 @@ def nrql(statement):
 parser = argparse.ArgumentParser()
 parser.add_argument("--trace-id", help="Confere o trace de uma doação e seus spans.")
 parser.add_argument("--policy-id", type=int, help="Configura uma condição de anomalia em política existente.")
+parser.add_argument("--configure", action="store_true", help="Cria ou reutiliza a política SolidaryTech e configura a anomalia.")
 args = parser.parse_args()
 api_key = os.getenv("NEW_RELIC_USER_API_KEY")
 account = int(os.getenv("NEW_RELIC_ACCOUNT_ID", "0"))
@@ -38,8 +39,8 @@ if not api_key or account <= 0:
     parser.error("Informe NEW_RELIC_USER_API_KEY e NEW_RELIC_ACCOUNT_ID no ambiente.")
 if endpoint not in ("https://api.newrelic.com/graphql", "https://api.eu.newrelic.com/graphql"):
     parser.error("Use um endpoint oficial do New Relic.")
-if not args.trace_id and not args.policy_id:
-    parser.error("Informe --trace-id ou --policy-id.")
+if not args.trace_id and not args.policy_id and not args.configure:
+    parser.error("Informe --trace-id, --policy-id ou --configure.")
 
 if args.trace_id:
     if not re.fullmatch("[0-9a-f]{32}", args.trace_id):
@@ -49,7 +50,7 @@ if args.trace_id:
     if not spans:
         raise SystemExit("O New Relic ainda não retornou spans para esse trace.")
 
-if args.policy_id:
+if args.policy_id or args.configure:
     label = "SolidaryTech | Anomalia de latência nas doações"
     filter_ = (
         "WHERE service.name = 'donation-service' "
@@ -59,9 +60,30 @@ if args.policy_id:
     sample = nrql(f"FROM Span SELECT count(*) {filter_} SINCE 2 hours ago")
     if not sample or not sample[0].get("count"):
         raise SystemExit("A consulta não encontrou spans recentes de POST /donations.")
+    policy_id = args.policy_id
+    if policy_id is None:
+        name = "SolidaryTech"
+        data = graphql(f"""
+        {{ actor {{ account(id: {account}) {{ alerts {{
+          policiesSearch(searchCriteria: {{name: {json.dumps(name)}}}) {{ policies {{ id name }} }}
+        }} }} }} }}
+        """)
+        policies = data["actor"]["account"]["alerts"]["policiesSearch"]["policies"]
+        if len(policies) > 1:
+            raise SystemExit("Há políticas SolidaryTech duplicadas. Selecione --policy-id.")
+        if not policies:
+            data = graphql(f"""
+            mutation {{
+              alertsPolicyCreate(accountId: {account}, policy: {{
+                name: {json.dumps(name)}, incidentPreference: PER_CONDITION
+              }}) {{ id name }}
+            }}
+            """)
+            policies = [data["alertsPolicyCreate"]]
+        policy_id = int(policies[0]["id"])
     data = graphql(f"""
     {{ actor {{ account(id: {account}) {{ alerts {{
-       nrqlConditionsSearch(searchCriteria: {{policyId: {args.policy_id}}}) {{
+       nrqlConditionsSearch(searchCriteria: {{policyId: {policy_id}}}) {{
            nrqlConditions {{ id name type enabled }}
        }}
     }} }} }} }}
@@ -76,7 +98,7 @@ if args.policy_id:
         query = f"FROM Span SELECT percentile(duration.ms, 95) {filter_}"
         created = graphql(f"""
         mutation {{
-          alertsNrqlConditionBaselineCreate(accountId: {account}, policyId: {args.policy_id}, condition: {{
+          alertsNrqlConditionBaselineCreate(accountId: {account}, policyId: {policy_id}, condition: {{
              name: {json.dumps(label)} enabled: true baselineDirection: UPPER_ONLY
              nrql: {{ query: {json.dumps(query)} }}
              signal: {{aggregationWindow: 60, aggregationMethod: EVENT_FLOW, aggregationDelay: 120}}
