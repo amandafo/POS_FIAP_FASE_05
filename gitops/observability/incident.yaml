@@ -60,6 +60,6 @@ spec:
   ingress:
     - from:
         - podSelector:
-            matchLabels: {app.kubernetes.io/name: alertmanager}
+            matchLabels: {app: solidary-monitoring}
       ports:
         - {protocol: TCP, port: 8080}

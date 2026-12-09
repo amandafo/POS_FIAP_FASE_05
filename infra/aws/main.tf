@@ -60,10 +60,12 @@ resource "aws_sqs_queue" "donations" {
 }
 
 resource "aws_dynamodb_table" "volunteers" {
-  count        = local.primary ? 1 : 0
-  name         = "SolidaryTechVolunteers"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "volunteer_id"
+  count            = local.primary ? 1 : 0
+  name             = "SolidaryTechVolunteers"
+  billing_mode     = "PAY_PER_REQUEST"
+  hash_key         = "volunteer_id"
+  stream_enabled   = var.replicate_volunteers
+  stream_view_type = var.replicate_volunteers ? "NEW_AND_OLD_IMAGES" : null
   attribute {
     name = "volunteer_id"
     type = "S"

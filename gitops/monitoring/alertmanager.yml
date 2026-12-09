@@ -1,0 +1,13 @@
+route:
+  group_by: [alertname]
+  receiver: default
+  routes:
+    - matchers: ['service="donation-service"']
+      receiver: solidarytech
+      group_wait: 5s
+receivers:
+  - name: default
+  - name: solidarytech
+    webhook_configs:
+      - url: http://solidary-incident.observability.svc:8080/alerts
+        send_resolved: true

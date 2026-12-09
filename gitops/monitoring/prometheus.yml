@@ -1,0 +1,39 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files: [/config/rules.yml]
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: [127.0.0.1:9093]
+scrape_configs:
+  - job_name: solidary-otel
+    static_configs:
+      - targets: [solidary-otel.observability.svc:8889]
+  - job_name: kubelet-cadvisor
+    scheme: https
+    authorization:
+      credentials_file: /var/run/secrets/metrics/token
+    tls_config:
+      ca_file: /var/run/secrets/metrics/ca.crt
+    kubernetes_sd_configs:
+      - role: node
+        authorization:
+          credentials_file: /var/run/secrets/metrics/token
+        tls_config:
+          ca_file: /var/run/secrets/metrics/ca.crt
+        api_server: https://kubernetes.default.svc
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_node_name]
+        target_label: __metrics_path__
+        replacement: /api/v1/nodes/${1}/proxy/metrics/cadvisor
+      - target_label: __address__
+        replacement: kubernetes.default.svc:443
+    metric_relabel_configs:
+      - source_labels: [namespace]
+        regex: solidarytech
+        action: keep
+      - source_labels: [__name__]
+        regex: container_cpu_usage_seconds_total|container_memory_working_set_bytes
+        action: keep

@@ -1,0 +1,126 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: solidary-metrics
+  namespace: observability
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: solidary-metrics
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: ["nodes/proxy"]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: solidary-metrics
+subjects:
+  - kind: ServiceAccount
+    name: solidary-metrics
+    namespace: observability
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: solidary-metrics
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: solidary-monitoring
+  namespace: observability
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: solidary-monitoring}
+  template:
+    metadata:
+      labels: {app: solidary-monitoring}
+    spec:
+      serviceAccountName: solidary-metrics
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: prometheus
+          image: quay.io/prometheus/prometheus:v3.16.0
+          args: ["--config.file=/config/prometheus.yml", "--storage.tsdb.path=/data", "--storage.tsdb.retention.time=31d", "--storage.tsdb.retention.size=750MB"]
+          ports: [{name: prometheus, containerPort: 9090}]
+          readinessProbe:
+            httpGet: {path: /-/ready, port: prometheus}
+          resources:
+            requests: {cpu: 70m, memory: 170Mi}
+            limits: {memory: 420Mi}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: prometheus, mountPath: /data}
+            - {name: token, mountPath: /var/run/secrets/metrics, readOnly: true}
+        - name: alertmanager
+          image: quay.io/prometheus/alertmanager:v0.35.0
+          args: ["--config.file=/config/alertmanager.yml", "--storage.path=/alerts", "--cluster.listen-address="]
+          ports: [{name: alertmanager, containerPort: 9093}]
+          readinessProbe:
+            httpGet: {path: /-/ready, port: alertmanager}
+          resources:
+            requests: {cpu: 20m, memory: 45Mi}
+            limits: {memory: 110Mi}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: alerts, mountPath: /alerts}
+        - name: grafana
+          image: grafana/grafana:12.3.3
+          env:
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: solidary-grafana, key: password}
+            - name: GF_USERS_ALLOW_SIGN_UP
+              value: "false"
+          ports: [{name: grafana, containerPort: 3000}]
+          readinessProbe:
+            httpGet: {path: /api/health, port: grafana}
+          resources:
+            requests: {cpu: 55m, memory: 105Mi}
+            limits: {memory: 320Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/grafana/provisioning/datasources/datasource.yaml, subPath: datasource.yaml, readOnly: true}
+            - {name: config, mountPath: /etc/grafana/provisioning/dashboards/dashboards.yaml, subPath: dashboards.yaml, readOnly: true}
+            - {name: dashboards, mountPath: /var/lib/grafana/dashboards, readOnly: true}
+            - {name: grafana, mountPath: /var/lib/grafana}
+      volumes:
+        - name: config
+          configMap: {name: solidary-monitoring-config}
+        - name: dashboards
+          configMap: {name: solidary-grafana-views}
+        - name: prometheus
+          emptyDir: {sizeLimit: 1Gi}
+        - name: alerts
+          emptyDir: {sizeLimit: 30Mi}
+        - name: grafana
+          emptyDir: {sizeLimit: 250Mi}
+        - name: token
+          projected:
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 3600}
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{key: ca.crt, path: ca.crt}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: solidary-monitoring
+  namespace: observability
+spec:
+  selector: {app: solidary-monitoring}
+  ports:
+    - {name: grafana, port: 3000, targetPort: grafana}
+    - {name: prometheus, port: 9090, targetPort: prometheus}
+    - {name: alertmanager, port: 9093, targetPort: alertmanager}

@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/cluster.sh"
 repo="${SOLIDARY_GIT_SSH_URL:-git@github.com:amandafo/POS_FIAP_FASE_05.git}"
-k apply -f - <<EOF
+publish() {
+  k apply -f - <<EOF
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: solidarytech-telemetry
+  name: $1
   namespace: argocd
 spec:
   project: default
   source:
     repoURL: $repo
     targetRevision: main
-    path: gitops/observability
+    path: $2
   destination:
     server: https://kubernetes.default.svc
     namespace: observability
@@ -20,31 +21,11 @@ spec:
     automated: {prune: true, selfHeal: true}
     retry: {limit: 5}
 EOF
+}
+publish solidarytech-telemetry gitops/observability
 if [[ $ROLE == primary ]]; then
-k apply -f - <<EOF
-apiVersion: argoproj.io/v1alpha1
-kind: Application
-metadata:
-  name: solidarytech-monitoring
-  namespace: argocd
-spec:
-  project: default
-  sources:
-    - repoURL: https://prometheus-community.github.io/helm-charts
-      chart: kube-prometheus-stack
-      targetRevision: "93.3.1"
-      helm:
-        releaseName: monitoring
-        valueFiles: [\$values/gitops/monitoring/prometheus-values.yaml]
-    - repoURL: $repo
-      targetRevision: main
-      ref: values
-  destination:
-    server: https://kubernetes.default.svc
-    namespace: observability
-  syncPolicy:
-    syncOptions: [ServerSideApply=true]
-    automated: {prune: true, selfHeal: true}
-    retry: {limit: 5}
-EOF
+  if [[ ! -s $STATE_DIR/grafana-password ]]; then openssl rand -base64 24 >"$STATE_DIR/grafana-password"; fi
+  printf %s "$(cat "$STATE_DIR/grafana-password")" | k -n observability create secret generic solidary-grafana \
+    --from-file=password=/dev/stdin --dry-run=client -o yaml | k apply -f - >/dev/null
+  publish solidarytech-monitoring gitops/monitoring
 fi

@@ -1,0 +1,21 @@
+groups:
+  - name: solidarytech-slo
+    rules:
+      - record: solidary:donation_sli_success:30d
+        expr: >-
+          (sum(increase(solidary_http_requests_total{service_name="donation-service",route="/donations",method="POST",status_code=~"2.."}[30d])) or 0 * sum(increase(solidary_http_requests_total{service_name="donation-service",route="/donations",method="POST",status_code=~"2..|429|5.."}[30d]))) / sum(increase(solidary_http_requests_total{service_name="donation-service",route="/donations",method="POST",status_code=~"2..|429|5.."}[30d])) and sum(increase(solidary_http_requests_total{service_name="donation-service",route="/donations",method="POST",status_code=~"2..|429|5.."}[30d])) > 0
+      - record: solidary:donation_sli_latency:30d
+        expr: >-
+          (sum(increase(solidary_http_duration_seconds_bucket{service_name="donation-service",route="/donations",method="POST",status_code=~"2..",le="0.5"}[30d])) or 0 * sum(increase(solidary_http_requests_total{service_name="donation-service",route="/donations",method="POST",status_code=~"2..|429|5.."}[30d]))) / sum(increase(solidary_http_requests_total{service_name="donation-service",route="/donations",method="POST",status_code=~"2..|429|5.."}[30d])) and sum(increase(solidary_http_requests_total{service_name="donation-service",route="/donations",method="POST",status_code=~"2..|429|5.."}[30d])) > 0
+      - record: solidary:donation_sli_success:5m
+        expr: >-
+          (sum(rate(solidary_http_requests_total{service_name="donation-service",route="/donations",method="POST",status_code=~"2.."}[5m])) or 0 * sum(rate(solidary_http_requests_total{service_name="donation-service",route="/donations",method="POST",status_code=~"2..|429|5.."}[5m]))) / sum(rate(solidary_http_requests_total{service_name="donation-service",route="/donations",method="POST",status_code=~"2..|429|5.."}[5m])) and sum(rate(solidary_http_requests_total{service_name="donation-service",route="/donations",method="POST",status_code=~"2..|429|5.."}[5m])) > 0
+      - alert: SolidaryDonationErrorBudgetBurn
+        expr: (1 - solidary:donation_sli_success:5m) / 0.001 > 14.4
+        for: 45s
+        labels:
+          severity: critical
+          service: donation-service
+        annotations:
+          summary: "Doações com queima acelerada do orçamento de erros"
+          runbook: docs/ITSM.md
