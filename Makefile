@@ -40,3 +40,11 @@ aws-standby-init:
 	bash scripts/aws/runtime.sh standby init
 aws-backup:
 	bash scripts/aws/backup.sh
+
+.PHONY: aws-standby-ready
+aws-standby-ready:
+	$(MAKE) aws-dr-up
+	$(MAKE) aws-standby-platform
+	$(MAKE) aws-standby-init
+	bash scripts/aws/deliver.sh standby
+	bash scripts/aws/tag-workers.sh standby

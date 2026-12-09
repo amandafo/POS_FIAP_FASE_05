@@ -37,6 +37,17 @@ make aws-deliver
 make aws-open
 ```
 
+O alvo `make aws-standby-ready` provisiona, inicializa e publica o standby em sequência. A aplicação primária precisa estar implantada. A entrega exige o CI aprovado no commit, credenciais da AWS e acesso de escrita ao repositório de GitOps. O standby permanece passivo até o teste de failover.
+
+| Interface | Endereço no laboratório |
+| --- | --- |
+| Grafana e painéis de SRE e capacidade | [127.0.0.1:33200](http://127.0.0.1:33200) |
+| Argo CD principal | [127.0.0.1:38080](http://127.0.0.1:38080) |
+| Prometheus | [127.0.0.1:39090](http://127.0.0.1:39090) |
+| Alertmanager | [127.0.0.1:39093](http://127.0.0.1:39093) |
+
+O login inicial do Grafana usa `admin` e a senha gerada em `grafana-password` no diretório externo de execução. O exemplo de teste AWS está em [Validação](docs/VALIDACAO.md).
+
 Revise a previsão de custo e o plano antes de provisionar recursos. Os comandos de infraestrutura usam estado separado por região. A separação entre EKS principal e standby também é usada no kubeconfig e nos manifests.
 
 O repositório contém os manifests-base do Kubernetes e a configuração de observabilidade. A branch `gitops-live` referencia os digests regionais das imagens aprovadas. Os arquivos de execução, credenciais e capturas intermediárias ficam fora do repositório.

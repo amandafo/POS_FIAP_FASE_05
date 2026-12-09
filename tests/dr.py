@@ -22,9 +22,12 @@ args = parse.parse_args()
 run_id = timestamp().strftime("%Y%m%dT%H%M%S")
 payload = {"ngo_id": args.ngo_id, "amount": 15.75, "donor_name": "Teste de recuperação"}
 confirmed = {}
+keys = {}
 for serial in range(3):
-    result, _ = request(args.primary, "/donations", 201, payload, f"dr-{run_id}-{serial}")
+    key = f"dr-{run_id}-{serial}"
+    result, _ = request(args.primary, "/donations", 201, payload, key)
     confirmed[result["id"]] = timestamp()
+    keys[result["id"]] = key
 if args.checkpoint:
     subprocess.run(["bash", "scripts/aws/backup.sh"], check=True)
 start = timestamp()
@@ -41,6 +44,10 @@ subprocess.run(["bash", "tests/cloud-queue.sh", "standby", str(queue_fixture)], 
 
 recoverable = {row["id"] for row in listed} & set(confirmed)
 lost = set(confirmed) - recoverable
+for id_ in recoverable:
+    repeat, headers = request(args.secondary, "/donations", 201, payload, keys[id_])
+    assert repeat["id"] == id_ and headers.get("Idempotent-Replayed") == "true"
+
 rto = (end - start).total_seconds()
 if not lost:
     rpo = 0

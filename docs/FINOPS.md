@@ -19,3 +19,15 @@ Os preços podem ser conferidos pela [oferta regional de EC2](https://pricing.us
 Use o painel **SolidaryTech FinOps · Capacidade** com tráfego representativo. Compare o p95 de uso de CPU e memória por serviço ao request e o pico ao limite. Quando houver folga durante a carga e as réplicas permanecerem prontas, reduza o request para o p95 mais margem, arredonde para cima e repita a mesma taxa de tráfego. Registre o antes e depois, incluindo p95 da API, erros e reinícios.
 
 Recomendação AWS nativa: testar Graviton `t4g.medium`. No catálogo consultado, o preço Linux sob demanda nessas regiões passa de USD 0,0416/h para USD 0,0336/h. Com três nós durante 730 horas, a diferença teórica é USD 17,52/mês. Valide imagens ARM64 e compare latência, consumo e custo antes da adoção.
+
+## Ajuste aplicado no laboratório
+
+O ensaio comparou duas janelas de 135 segundos com intervalo de 0,45 s entre as requisições. A primeira processou 154 doações e a segunda, 150. A mediana no cliente passou de 427,2 ms para 439,8 ms. A amostra do serviço após o ajuste registrou 100% de respostas bem-sucedidas e 99,63% até 500 ms.
+
+| Serviço | Request de CPU | Request de memória | Limite de memória |
+| --- | --- | --- | --- |
+| ONG | 75 → 25 mCPU | 96 → 104 MiB | 256 → 160 MiB |
+| Doações | 100 → 35 mCPU | 96 → 32 MiB | 256 → 64 MiB |
+| Voluntários | 75 → 25 mCPU | 128 → 176 MiB | 256 → 224 MiB |
+
+Os pods Flask apresentaram picos de inicialização acima do novo request de CPU. Seus limites permitem essa margem e os requests devem ser reavaliados sob carga concorrente de cadastro. Os dois bancos RDS continuam na classe micro. A stack de observabilidade compacta mantém Grafana, Prometheus e Alertmanager em um pod durante o laboratório para respeitar o limite de pods do nó.
