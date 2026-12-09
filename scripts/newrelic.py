@@ -52,11 +52,8 @@ if args.trace_id:
 
 if args.policy_id or args.configure:
     label = "SolidaryTech | Anomalia de latência nas doações"
-    filter_ = (
-        "WHERE service.name = 'donation-service' "
-        "AND (http.request.method = 'POST' OR http.method = 'POST') "
-        "AND (url.path = '/donations' OR http.target = '/donations')"
-    )
+    # POST /donations is the only POST route registered by donation-service.
+    filter_ = "WHERE service.name = 'donation-service' AND name LIKE 'POST%'"
     sample = nrql(f"FROM Span SELECT count(*) {filter_} SINCE 2 hours ago")
     if not sample or not sample[0].get("count"):
         raise SystemExit("A consulta não encontrou spans recentes de POST /donations.")

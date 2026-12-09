@@ -10,13 +10,12 @@ flowchart TD
   F --> G[Registra ações preventivas com responsáveis e prazos]
 ```
 
-Use política de alerta SolidaryTech no New Relic com uma condição NRQL de anomalia para a latência do serviço de doações. A consulta sugerida parte dos spans de servidor identificados pelo OpenTelemetry. Primeiro valide o nome dos atributos no evento real.
+Use política de alerta SolidaryTech no New Relic com uma condição NRQL de anomalia para a latência do serviço de doações. A consulta usa os spans HTTP disponíveis no New Relic. `POST /donations` é a única rota POST no serviço de doações.
 
 ```sql
 FROM Span SELECT percentile(duration.ms, 95)
 WHERE service.name = 'donation-service'
-  AND (http.request.method = 'POST' OR http.method = 'POST')
-  AND (url.path = '/donations' OR http.target = '/donations')
+  AND name LIKE 'POST%'
 ```
 
 A condição usa o limite superior, três desvios-padrão por cinco minutos, janela de um minuto, Event flow e atraso de dois minutos. Gere tráfego regular e aguarde a primeira série no histórico do sinal. Depois injete latência controlada com `tests/traffic.py --mode slow` e compare o p95 observado com a faixa esperada. Consulte Issues & Activity para verificar se o modelo abriu um evento. Uma janela de ensaio valida a configuração e a recepção do sinal. A formação de uma linha de base estável depende de tráfego representativo ao longo do tempo. O alerta de queima do orçamento do Prometheus permanece como complemento. [Detecção de anomalias no New Relic](https://docs.newrelic.com/docs/alerts/create-alert/set-thresholds/anomaly-detection/)
