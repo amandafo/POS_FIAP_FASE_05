@@ -25,3 +25,9 @@ A sequência de backup e failover está no [Plano de Continuidade](PCN.md). Rode
 ## Fechamento de janela
 
 `make aws-down` revisa o escopo e desmonta os recursos da SolidaryTech nas duas regiões. Capture os resultados antes de executar, porque as bases do ensaio são removidas. O bucket dos checkpoints retém os arquivos por até sete dias. O bucket versionado de estado permanece disponível para a próxima execução.
+
+## Registro da entrega
+
+Durante a janela, salve no diretório externo o inventário da AWS CLI, os planos e resultados do Terraform, o estado de sincronização no Argo CD e a saída integral dos testes. Registre as telas de Grafana e do New Relic com a janela de tempo visível. Ao comprovar a recuperação, inclua o estado do standby, a integridade do checkpoint, os IDs recuperados e o evento da nova doação na fila da segunda região.
+
+No PDF, inclua as capturas e os trechos da saída real com o comando de reprodução e o contexto do ensaio. Oculte credenciais, contas em URLs de infraestrutura e dados pessoais. Use os resultados registrados no laboratório e preserve as evidências intermediárias no diretório externo.
