@@ -57,6 +57,8 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/name: donation-service
+  strategy:
+    type: Recreate
   template:
     metadata:
       labels:
@@ -102,11 +104,11 @@ spec:
           timeoutSeconds: 6
         resources:
           limits:
-            cpu: 500m
-            memory: 256Mi
+            cpu: 250m
+            memory: 64Mi
           requests:
-            cpu: 100m
-            memory: 96Mi
+            cpu: 35m
+            memory: 32Mi
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:
@@ -151,6 +153,8 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/name: ngo-service
+  strategy:
+    type: Recreate
   template:
     metadata:
       labels:
@@ -196,11 +200,11 @@ spec:
           timeoutSeconds: 6
         resources:
           limits:
-            cpu: 400m
-            memory: 256Mi
+            cpu: 180m
+            memory: 160Mi
           requests:
-            cpu: 75m
-            memory: 96Mi
+            cpu: 25m
+            memory: 104Mi
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:
@@ -245,6 +249,8 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/name: volunteer-service
+  strategy:
+    type: Recreate
   template:
     metadata:
       labels:
@@ -290,11 +296,11 @@ spec:
           timeoutSeconds: 6
         resources:
           limits:
-            cpu: 400m
-            memory: 256Mi
+            cpu: 180m
+            memory: 224Mi
           requests:
-            cpu: 75m
-            memory: 128Mi
+            cpu: 25m
+            memory: 176Mi
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:
