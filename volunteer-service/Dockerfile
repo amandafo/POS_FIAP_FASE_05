@@ -6,4 +6,4 @@ RUN pip install --no-cache-dir -r requirements.txt && useradd --uid 10001 --no-c
 COPY app.py .
 USER 10001
 EXPOSE 8083
-ENTRYPOINT ["opentelemetry-instrument","gunicorn","--bind","0.0.0.0:8083","--workers","2","--threads","2","--access-logfile","-","app:app"]
+ENTRYPOINT ["opentelemetry-instrument","gunicorn","--bind","0.0.0.0:8083","--workers","2","--threads","2","--access-logfile","-","--control-socket","/tmp/gunicorn.sock","app:app"]

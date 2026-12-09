@@ -19,6 +19,9 @@ else
 fi
 k -n observability create secret generic solidary-otel-integrations --from-env-file="$scratch/new-relic" \
   --dry-run=client -o yaml | k apply -f - >/dev/null
+printf 'PAGERDUTY_ROUTING_KEY=%s\nDISCORD_WEBHOOK_URL=%s\n' "${PAGERDUTY_ROUTING_KEY:-}" "${DISCORD_WEBHOOK_URL:-}" >"$scratch/incident"
+k -n observability create secret generic solidary-incident-integrations --from-env-file="$scratch/incident" \
+  --dry-run=client -o yaml | k apply -f - >/dev/null
 if [[ ! -s $STATE_DIR/rds-ca.pem ]]; then
   curl -fsSL https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem -o "$STATE_DIR/rds-ca.pem"
 fi
@@ -27,6 +30,9 @@ k -n solidarytech create configmap rds-ca --from-file=global-bundle.pem="$STATE_
 tls='sslmode=verify-full&sslrootcert=/etc/rds-ca/global-bundle.pem'
 printf 'DATABASE_URL=postgres://ngo_app:%s@%s:5432/ngo_db?%s\n' "$ngo_password" "$host" "$tls" >"$scratch/ngo-service"
 printf 'DATABASE_URL=postgres://donation_app:%s@%s:5432/donation_db?%s\nAWS_SQS_URL=%s\n' "$donation_password" "$host" "$tls" "$queue" >"$scratch/donation-service"
+if [[ -n ${SOLIDARY_CHAOS_TOKEN:-} ]]; then
+  printf 'SOLIDARY_CHAOS_TOKEN=%s\n' "$SOLIDARY_CHAOS_TOKEN" >>"$scratch/donation-service"
+fi
 printf 'AWS_DYNAMODB_TABLE=SolidaryTechVolunteers\n' >"$scratch/volunteer-service"
 for service in donation-service volunteer-service; do
   printf 'AWS_REGION=%s\nAWS_ACCESS_KEY_ID=%s\nAWS_SECRET_ACCESS_KEY=%s\nAWS_SESSION_TOKEN=%s\n' \

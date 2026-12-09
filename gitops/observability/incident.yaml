@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: solidary-incident
+  namespace: observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: solidary-incident}
+  template:
+    metadata:
+      labels: {app: solidary-incident}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: receiver
+          image: python:3.13-slim
+          command: [python, -B, -u, /app/receiver.py]
+          envFrom:
+            - secretRef: {name: solidary-incident-integrations, optional: true}
+          ports: [{name: http, containerPort: 8080}]
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+          resources:
+            requests: {cpu: 25m, memory: 45Mi}
+            limits: {cpu: 200m, memory: 96Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: code, mountPath: /app, readOnly: true}
+      volumes:
+        - name: code
+          configMap: {name: solidary-incident-code}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: solidary-incident
+  namespace: observability
+spec:
+  selector: {app: solidary-incident}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: solidary-incident
+  namespace: observability
+spec:
+  podSelector:
+    matchLabels: {app: solidary-incident}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: alertmanager}
+      ports:
+        - {protocol: TCP, port: 8080}

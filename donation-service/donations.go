@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -66,6 +68,20 @@ func decodeDonation(reader io.Reader) (donation, error) {
 }
 
 func (a *app) create(w http.ResponseWriter, r *http.Request) {
+	if token := os.Getenv("SOLIDARY_CHAOS_TOKEN"); token != "" && subtle.ConstantTimeCompare([]byte(token), []byte(r.Header.Get("X-Solidary-Drill"))) == 1 {
+		switch r.Header.Get("X-Solidary-Mode") {
+		case "error":
+			respond(w, 503, map[string]string{"error": "ensaio controlado"})
+			return
+		case "slow":
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(900 * time.Millisecond):
+			}
+		}
+	}
+
 	d, err := decodeDonation(http.MaxBytesReader(w, r.Body, 32<<10))
 	if err != nil {
 		respond(w, 400, map[string]string{"error": "doação inválida"})

@@ -48,7 +48,8 @@ if [[ $action == apply ]]; then
 fi
 vars=(-var="region=$region" -var="role=$role")
 if [[ $role == standby ]]; then
-  source_db=$(TF_DATA_DIR="$STATE_DIR/tf-primary" terraform -chdir=infra/aws output -raw database_arn)
+  source_db=$(aws rds describe-db-instances --region "$PRIMARY_REGION" --db-instance-identifier solidarytech-primary --query "DBInstances[0].DBInstanceArn" --output text)
+  [[ $source_db == "arn:aws:rds:$PRIMARY_REGION:$ACCOUNT:db:solidarytech-primary" ]]
   vars+=(-var="source_db_arn=$source_db")
   if [[ -f "$STATE_DIR/standby.promoted" ]]; then
     vars+=(-var=promoted=true)

@@ -81,7 +81,7 @@ func (a *app) publishOne(ctx context.Context) (bool, error) {
 		span.SetStatus(codes.Error, "SQS unavailable")
 		delaySeconds := 1 << min(attempts, 8)
 		_, err = tx.ExecContext(ctx, `UPDATE donation_outbox SET attempts=attempts+1,
-   next_attempt=now()+make_interval(secs => $2) WHERE event_id=$1`, id, delaySeconds)
+   next_attempt=now()+($2::int * interval '1 second') WHERE event_id=$1`, id, delaySeconds)
 	} else {
 		_, err = tx.ExecContext(ctx, "UPDATE donation_outbox SET sent_at=now() WHERE event_id=$1", id)
 	}

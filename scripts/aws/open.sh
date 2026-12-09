@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/cluster.sh"
-offset=28000
-[[ $ROLE == primary ]] || offset=28100
+offset=38000
+[[ $ROLE == primary ]] || offset=38100
 for pair in ngo:8081 donation:8082 volunteer:8083; do
   port=${pair#*:}
   local_port=$((offset+port-8000))
