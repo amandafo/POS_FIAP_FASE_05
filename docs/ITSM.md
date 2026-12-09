@@ -19,7 +19,7 @@ WHERE service.name = 'donation-service'
   AND (url.path = '/donations' OR http.target = '/donations')
 ```
 
-Selecione desvio de limite superior e janela de agregação de um minuto. Gere tráfego regular e aguarde a formação da linha de base. Depois injete latência controlada em uma janela de demonstração e salve o gráfico com a faixa de comportamento esperado e o evento emitido. O alerta de queima do orçamento do Prometheus permanece como complemento.
+A condição usa o limite superior, três desvios-padrão por cinco minutos, janela de um minuto, Event flow e atraso de dois minutos. Gere tráfego regular e aguarde a primeira série no histórico do sinal. Depois injete latência controlada com `tests/traffic.py --mode slow` e compare o p95 observado com a faixa esperada. Consulte Issues & Activity para verificar se o modelo abriu um evento. Uma janela de ensaio valida a configuração e a recepção do sinal. A formação de uma linha de base estável depende de tráfego representativo ao longo do tempo. O alerta de queima do orçamento do Prometheus permanece como complemento. [Detecção de anomalias no New Relic](https://docs.newrelic.com/docs/alerts/create-alert/set-thresholds/anomaly-detection/)
 
 Um incidente de doações recebe prioridade alta quando o sucesso sai da meta e o impacto é confirmado pela sonda. Registre o horário de detecção, responsável, sintomas, alterações tentadas e evidência de recuperação. O runbook da operação regional está no [PCN](PCN.md).
 

@@ -102,8 +102,8 @@ if args.policy_id or args.configure:
              name: {json.dumps(label)} enabled: true baselineDirection: UPPER_ONLY
              nrql: {{ query: {json.dumps(query)} }}
              signal: {{aggregationWindow: 60, aggregationMethod: EVENT_FLOW, aggregationDelay: 120}}
-             terms: {{threshold: 3, thresholdDuration: 180, thresholdOccurrences: ALL, operator: ABOVE, priority: CRITICAL}}
-             violationTimeLimitSeconds: 86400
+             terms: {{threshold: 3, thresholdDuration: 300, thresholdOccurrences: ALL, operator: ABOVE, priority: CRITICAL}}
+             violationTimeLimitSeconds: 259200
           }}) {{ id name baselineDirection }}
         }}
         """)["alertsNrqlConditionBaselineCreate"]
