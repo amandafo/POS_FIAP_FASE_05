@@ -52,7 +52,7 @@ metadata:
   name: donation-service
   namespace: solidarytech
 spec:
-  replicas: 0
+  replicas: 1
   revisionHistoryLimit: 2
   selector:
     matchLabels:
@@ -148,7 +148,7 @@ metadata:
   name: ngo-service
   namespace: solidarytech
 spec:
-  replicas: 0
+  replicas: 1
   revisionHistoryLimit: 2
   selector:
     matchLabels:
@@ -244,7 +244,7 @@ metadata:
   name: volunteer-service
   namespace: solidarytech
 spec:
-  replicas: 0
+  replicas: 1
   revisionHistoryLimit: 2
   selector:
     matchLabels:
