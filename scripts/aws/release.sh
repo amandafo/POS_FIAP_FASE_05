@@ -9,12 +9,13 @@ case "$role" in
 esac
 [[ $active == active || $active == inactive ]] || exit 2
 services=(ngo-service donation-service volunteer-service)
-sha=$(git rev-parse HEAD)
-[[ -z $(git status --porcelain) ]] || { echo 'Commit as mudanças antes de publicar imagens.' >&2; exit 1; }
+sha=$(git rev-parse "${SOLIDARY_RELEASE_SHA:-HEAD}^{commit}")
+[[ $sha =~ ^[a-f0-9]{40}$ ]]
 outside="$STATE_DIR/release"
 mkdir -p "$outside"
 scratch=$(mktemp -d "$STATE_DIR/.release-XXXXXX")
-trap 'rm -f "$scratch"/*; rmdir "$scratch"' EXIT
+trap 'find "$scratch" -depth -type f -delete; find "$scratch" -depth -type d -empty -delete' EXIT
+git archive "$sha" gitops/base | tar -x -C "$scratch"
 repos=$(TF_DATA_DIR="$STATE_DIR/tf-$role" terraform -chdir=infra/aws output -json registry)
 registry="$ACCOUNT.dkr.ecr.$region.amazonaws.com"
 export DOCKER_CONFIG="$scratch"
@@ -63,7 +64,7 @@ else
   [[ $status == 2 ]] || exit "$status"
 fi
 mkdir -p "$role"
-kubectl kustomize "$ROOT/gitops/base" | python3 -c '
+kubectl kustomize "$scratch/gitops/base" | python3 -c '
 import re,sys
 from pathlib import Path
 images=dict(line.split("=",1) for line in Path(sys.argv[1]).read_text().splitlines())

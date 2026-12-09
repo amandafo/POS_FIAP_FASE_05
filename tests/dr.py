@@ -5,7 +5,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from http_client import request
+from http_client import eventually, request
 
 
 def timestamp():
@@ -17,6 +17,7 @@ parse.add_argument("--report", type=Path, required=True)
 parse.add_argument("--primary", default="http://127.0.0.1:38082")
 parse.add_argument("--secondary", default="http://127.0.0.1:38182")
 parse.add_argument("--ngo-id", type=int, required=True)
+parse.add_argument("--checkpoint", action="store_true", help="Gera um checkpoint controlado antes de simular a perda da região.")
 args = parse.parse_args()
 run_id = timestamp().strftime("%Y%m%dT%H%M%S")
 payload = {"ngo_id": args.ngo_id, "amount": 15.75, "donor_name": "Teste de recuperação"}
@@ -24,13 +25,20 @@ confirmed = {}
 for serial in range(3):
     result, _ = request(args.primary, "/donations", 201, payload, f"dr-{run_id}-{serial}")
     confirmed[result["id"]] = timestamp()
+if args.checkpoint:
+    subprocess.run(["bash", "scripts/aws/backup.sh"], check=True)
 start = timestamp()
 subprocess.run(["bash", "scripts/aws/failover.sh"], check=True)
 subprocess.run(["bash", "scripts/aws/open.sh", "standby"], check=True)
-new, _ = request(args.secondary, "/donations", 201, payload, f"dr-{run_id}-after")
+new, _ = eventually(lambda: request(args.secondary, "/donations", 201, payload, f"dr-{run_id}-after"))
 end = timestamp()
 listed, _ = request(args.secondary, "/donations", 200)
 assert new["id"] in {item["id"] for item in listed}
+args.report.parent.mkdir(parents=True, exist_ok=True)
+queue_fixture = args.report.with_name("dr-event.json")
+queue_fixture.write_text(json.dumps({"event_id": f"donation-{new['id']}-created"}))
+subprocess.run(["bash", "tests/cloud-queue.sh", "standby", str(queue_fixture)], check=True)
+
 recoverable = {row["id"] for row in listed} & set(confirmed)
 lost = set(confirmed) - recoverable
 rto = (end - start).total_seconds()

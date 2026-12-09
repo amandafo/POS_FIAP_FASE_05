@@ -1,13 +1,21 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/environment.sh"
 standby_db=solidarytech-standby
+started=$(date -u +%FT%TZ)
+bash scripts/aws/traffic-mode.sh primary inactive
+fenced=$(date -u +%FT%TZ)
+method=$(TF_DATA_DIR="$STATE_DIR/tf-standby" terraform -chdir=infra/aws output -raw dr_method)
+if [[ $method == backup ]]; then
+  bash scripts/aws/restore.sh
+  bash scripts/aws/traffic-mode.sh standby active
+  printf '{"method":"backup","exercise_started":"%s","primary_fenced":"%s","secondary_ready":"%s"}\n' \
+    "$started" "$fenced" "$(date -u +%FT%TZ)" | tee "$STATE_DIR/failover.json"
+  exit 0
+fi
 source_arn=$(aws rds describe-db-instances --region "$SECONDARY_REGION" --db-instance-identifier "$standby_db" \
   --query 'DBInstances[0].ReadReplicaSourceDBInstanceIdentifier' --output text)
 [[ $source_arn == "arn:aws:rds:$PRIMARY_REGION:$ACCOUNT:db:solidarytech-primary" ]] \
   || { echo 'A origem da réplica não corresponde à instância primária deste ambiente.' >&2; exit 1; }
-started=$(date -u +%FT%TZ)
-bash scripts/aws/traffic-mode.sh primary inactive
-fenced=$(date -u +%FT%TZ)
 aws rds promote-read-replica --region "$SECONDARY_REGION" --db-instance-identifier "$standby_db" \
   --backup-retention-period 1 --query 'DBInstance.DBInstanceStatus' --output text
 touch "$STATE_DIR/standby.promoted"

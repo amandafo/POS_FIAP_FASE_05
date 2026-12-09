@@ -24,18 +24,26 @@ docker compose down
 
 ## AWS Academy
 
-O ambiente principal usa `us-east-1`. O standby em `us-west-2` tem versão do PostgreSQL replicada entre regiões e capacidade inicial reduzida no Kubernetes. Use uma conta de laboratório autorizada e salve as três credenciais temporárias em um arquivo externo ao repositório. Exporte o ID dessa conta como `SOLIDARY_AWS_ACCOUNT_ID` e o caminho do arquivo de credenciais de shell como `SOLIDARY_AWS_ENV_FILE`. Configure Docker, AWS CLI, kubectl, Helm e Terraform 1.10 ou superior.
+O ambiente principal usa `us-east-1`. O standby em `us-west-2` tem EKS de capacidade reduzida, PostgreSQL gravável durante a recuperação, fila regional e dados de voluntários replicados. O perfil AWS Academy usa checkpoints PostgreSQL no S3 da segunda região. Use uma conta de laboratório autorizada e salve as três credenciais temporárias em um arquivo externo ao repositório. Exporte o ID dessa conta como `SOLIDARY_AWS_ACCOUNT_ID` e o caminho do arquivo de credenciais de shell como `SOLIDARY_AWS_ENV_FILE`. Configure Docker, AWS CLI, kubectl, Helm e Terraform 1.10 ou superior.
 
 ```bash
 make aws-preflight
 make aws-plan
 make aws-up
 make aws-dr-up
+make aws-platform
+make aws-init
+make aws-deliver
+make aws-open
 ```
 
 Revise a previsão de custo e o plano antes de provisionar recursos. Os comandos de infraestrutura usam estado separado por região. A separação entre EKS principal e standby também é usada no kubeconfig e nos manifests.
 
 O repositório contém os manifests-base do Kubernetes e a configuração de observabilidade. A branch `gitops-live` referencia os digests regionais das imagens aprovadas. Os arquivos de execução, credenciais e capturas intermediárias ficam fora do repositório.
+
+O Argo CD requer uma chave SSH de leitura do repositório em `github-deploy-key` no diretório externo de execução. Use `SOLIDARY_RUN_DIR` para selecionar esse diretório. O arquivo opcional `integrations.env` recebe `NEW_RELIC_LICENSE_KEY`, `PAGERDUTY_ROUTING_KEY` e `DISCORD_WEBHOOK_URL`. Use canais do ambiente de demonstração. O arquivo pode conter `SOLIDARY_CHAOS_TOKEN` para habilitar o ensaio autenticado de falhas.
+
+Consulte o [plano de continuidade](docs/PCN.md), os [SLOs](docs/SRE.md), o [fluxo de incidentes](docs/ITSM.md) e o [forecast de custos](docs/FINOPS.md). Ao finalizar a janela, o comando `make aws-down` desmonta as duas regiões e elimina os dados de demonstração dessas instâncias. Os buckets de estado e backup permanecem disponíveis, com custo de armazenamento.
 
 ## Referência
 

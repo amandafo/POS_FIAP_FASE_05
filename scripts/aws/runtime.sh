@@ -6,7 +6,7 @@ queue=$(tf "$ROLE" -raw queue_url)
 credentials=$(tf primary -json db_credentials)
 ngo_password=$(printf '%s' "$credentials" | python3 -c 'import json,sys;print(json.load(sys.stdin)["ngo"])')
 donation_password=$(printf '%s' "$credentials" | python3 -c 'import json,sys;print(json.load(sys.stdin)["donation"])')
-admin_password=$(printf '%s' "$credentials" | python3 -c 'import json,sys;print(json.load(sys.stdin)["admin"])')
+admin_password=$(tf "$ROLE" -raw admin_password)
 scratch=$(mktemp -d "$STATE_DIR/.runtime-XXXXXX")
 trap 'rm -f "$scratch"/*; rmdir "$scratch"' EXIT
 for integration_file in "$STATE_DIR/integrations.env"; do
@@ -42,7 +42,7 @@ for service in ngo-service donation-service volunteer-service; do
   k -n solidarytech create secret generic "$service" --from-env-file="$scratch/$service" --dry-run=client -o yaml \
     | k apply -f - >/dev/null
 done
-if [[ $ROLE == primary && ${2:-} == init ]]; then
+if [[ ${2:-} == init ]]; then
   printf 'PGHOST=%s\nPGPASSWORD=%s\nPGUSER=solidary_admin\nPGDATABASE=postgres\nPGSSLMODE=verify-full\nPGSSLROOTCERT=/etc/rds-ca/global-bundle.pem\nNGO_PASSWORD=%s\nDONATION_PASSWORD=%s\n' \
     "$host" "$admin_password" "$ngo_password" "$donation_password" > "$scratch/db-init"
   k -n solidarytech create secret generic solidary-db-init --from-env-file="$scratch/db-init" --dry-run=client -o yaml | k apply -f - >/dev/null

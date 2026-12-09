@@ -24,3 +24,19 @@ aws-failover:
 	bash scripts/aws/failover.sh
 verify-release:
 	bash scripts/verify-release.sh
+
+.PHONY: aws-down
+aws-down:
+	bash scripts/aws/teardown.sh
+
+.PHONY: aws-deliver
+aws-deliver:
+	bash scripts/aws/deliver.sh primary
+
+.PHONY: aws-standby-platform aws-standby-init aws-backup
+aws-standby-platform:
+	bash scripts/aws/platform.sh standby
+aws-standby-init:
+	bash scripts/aws/runtime.sh standby init
+aws-backup:
+	bash scripts/aws/backup.sh

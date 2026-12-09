@@ -42,14 +42,15 @@ if [[ $action == output ]]; then
   aws_tf output "$@"
   exit
 fi
-if [[ $action == apply ]]; then
-  aws_tf apply -input=false -no-color "$STATE_DIR/$role.tfplan"
+if [[ $action == apply || $action == destroy-apply ]]; then
+  plan="$role.tfplan"
+  if [[ $action == destroy-apply ]]; then plan="$role-destroy.tfplan"; fi
+  aws_tf apply -input=false -no-color "$STATE_DIR/$plan"
   exit
 fi
 vars=(-var="region=$region" -var="role=$role")
 if [[ $role == standby ]]; then
-  source_db=$(aws rds describe-db-instances --region "$PRIMARY_REGION" --db-instance-identifier solidarytech-primary --query "DBInstances[0].DBInstanceArn" --output text)
-  [[ $source_db == "arn:aws:rds:$PRIMARY_REGION:$ACCOUNT:db:solidarytech-primary" ]]
+  source_db="arn:aws:rds:$PRIMARY_REGION:$ACCOUNT:db:solidarytech-primary"
   vars+=(-var="source_db_arn=$source_db")
   if [[ -f "$STATE_DIR/standby.promoted" ]]; then
     vars+=(-var=promoted=true)
@@ -57,6 +58,6 @@ if [[ $role == standby ]]; then
 fi
 case "$action" in
   plan) aws_tf plan -input=false -no-color "${vars[@]}" -out="$STATE_DIR/$role.tfplan" ;;
-  destroy-plan) aws_tf plan -destroy -input=false -no-color "${vars[@]}" -out="$STATE_DIR/$role.tfplan" ;;
+  destroy-plan) aws_tf plan -destroy -input=false -no-color "${vars[@]}" -out="$STATE_DIR/$role-destroy.tfplan" ;;
   *) echo 'Ações: bootstrap, plan, apply, output, destroy-plan.' >&2; exit 2 ;;
 esac

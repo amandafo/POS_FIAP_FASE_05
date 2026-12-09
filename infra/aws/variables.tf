@@ -47,7 +47,7 @@ variable "node_type" {
 
 variable "primary_nodes" {
   type    = number
-  default = 2
+  default = 1
 }
 
 variable "db_class" {
@@ -58,4 +58,13 @@ variable "db_class" {
 variable "replicate_volunteers" {
   type    = bool
   default = true
+}
+
+variable "dr_method" {
+  type    = string
+  default = "backup"
+  validation {
+    condition     = contains(["backup", "replica"], var.dr_method)
+    error_message = "Use backup ou replica."
+  }
 }

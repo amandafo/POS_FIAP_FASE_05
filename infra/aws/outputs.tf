@@ -13,3 +13,9 @@ output "db_credentials" {
     donation = random_password.application["donation"].result
   } : null
 }
+
+output "admin_password" {
+  sensitive = true
+  value     = local.standalone ? random_password.rds_admin[0].result : null
+}
+output "dr_method" { value = var.dr_method }

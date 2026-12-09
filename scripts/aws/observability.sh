@@ -43,6 +43,7 @@ spec:
     server: https://kubernetes.default.svc
     namespace: observability
   syncPolicy:
+    syncOptions: [ServerSideApply=true]
     automated: {prune: true, selfHeal: true}
     retry: {limit: 5}
 EOF

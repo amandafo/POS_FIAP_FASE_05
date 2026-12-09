@@ -33,4 +33,22 @@ spec:
     automated: {prune: true, selfHeal: true}
     retry: {limit: 5}
 EOF
+k apply -f - <<EOF
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: solidarytech-backup
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: $repo
+    targetRevision: main
+    path: gitops/backup
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: solidarytech
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+EOF
 bash scripts/aws/observability.sh "$ROLE"

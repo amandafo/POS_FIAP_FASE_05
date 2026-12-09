@@ -1,5 +1,10 @@
+locals {
+  standalone = local.primary || var.dr_method == "backup"
+  replica    = !local.primary && var.dr_method == "replica"
+}
+
 resource "random_password" "rds_admin" {
-  count   = local.primary ? 1 : 0
+  count   = local.standalone ? 1 : 0
   length  = 32
   special = false
 }
@@ -36,22 +41,22 @@ resource "aws_db_instance" "postgres" {
   publicly_accessible     = false
   multi_az                = false
   storage_encrypted       = true
-  kms_key_id              = local.primary ? null : "arn:aws:kms:${var.region}:${var.account_id}:alias/aws/rds"
+  kms_key_id              = local.replica ? "arn:aws:kms:${var.region}:${var.account_id}:alias/aws/rds" : null
   backup_retention_period = 1
   apply_immediately       = true
   skip_final_snapshot     = true
 
-  engine              = local.primary ? "postgres" : null
-  engine_version      = local.primary ? "16" : null
-  allocated_storage   = local.primary ? 20 : null
-  storage_type        = local.primary ? "gp3" : null
-  username            = local.primary ? "solidary_admin" : null
-  password            = local.primary ? random_password.rds_admin[0].result : null
-  replicate_source_db = local.primary || var.promoted ? null : var.source_db_arn
+  engine              = local.standalone ? "postgres" : null
+  engine_version      = local.standalone ? "16" : null
+  allocated_storage   = local.standalone ? 20 : null
+  storage_type        = local.standalone ? "gp3" : null
+  username            = local.standalone ? "solidary_admin" : null
+  password            = local.standalone ? random_password.rds_admin[0].result : null
+  replicate_source_db = local.replica && !var.promoted ? var.source_db_arn : null
 
   lifecycle {
     precondition {
-      condition     = local.primary || var.promoted || var.source_db_arn != null
+      condition     = !local.replica || var.promoted || var.source_db_arn != null
       error_message = "O standby requer o ARN do PostgreSQL primário."
     }
   }
