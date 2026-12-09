@@ -26,3 +26,5 @@ O SQS é regional. A recuperação preserva os registros do outbox que estavam p
 Na janela de 9 de dezembro de 2026, o standby confirmou a primeira nova doação em **96,48 segundos**. As três doações de referência foram recuperadas sem perda na amostra, com RPO observado de **0 segundo**. A repetição de cada chave de idempotência retornou o ID já registrado. O evento da nova doação foi recebido na fila de us-west-2.
 
 Esse resultado usa um checkpoint controlado e uma amostra de dados fictícios. O RPO de operação continua sujeito ao intervalo, à duração e ao sucesso do último checkpoint.
+
+Em uma indisponibilidade regional em que o Kubernetes primário não responde, isole o ingresso de escrita da região antiga pelo controle de tráfego externo. Com esse isolamento confirmado, execute `bash scripts/aws/failover.sh --primary-isolated`. O comando usa as credenciais verificadas na região secundária, o manifesto do checkpoint no S3 secundário e os Secrets instalados previamente no standby.

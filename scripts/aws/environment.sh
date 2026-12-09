@@ -16,7 +16,7 @@ fi
 PRIMARY_REGION=${SOLIDARY_PRIMARY_REGION:-us-east-1}
 SECONDARY_REGION=${SOLIDARY_SECONDARY_REGION:-us-west-2}
 : "${SOLIDARY_AWS_ACCOUNT_ID:?Configure o ID esperado da conta AWS}"
-ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+ACCOUNT=$(aws sts get-caller-identity --region "$SECONDARY_REGION" --query Account --output text)
 if [[ $ACCOUNT != "$SOLIDARY_AWS_ACCOUNT_ID" ]]; then
   printf 'Conta AWS inesperada. Operação cancelada.\n' >&2
   exit 1

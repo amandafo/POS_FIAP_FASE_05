@@ -2,9 +2,13 @@
 source "$(dirname "$0")/environment.sh"
 standby_db=solidarytech-standby
 started=$(date -u +%FT%TZ)
-bash scripts/aws/traffic-mode.sh primary inactive
+case "${1:-}" in
+  "") bash scripts/aws/traffic-mode.sh primary inactive ;;
+  --primary-isolated) echo 'Isolamento de escrita do primário confirmado pelo operador.' ;;
+  *) echo 'Use --primary-isolated apenas após isolar as escritas da região principal.' >&2; exit 2 ;;
+esac
 fenced=$(date -u +%FT%TZ)
-method=$(TF_DATA_DIR="$STATE_DIR/tf-standby" terraform -chdir=infra/aws output -raw dr_method)
+method=${TF_VAR_dr_method:-backup}
 if [[ $method == backup ]]; then
   bash scripts/aws/restore.sh
   bash scripts/aws/traffic-mode.sh standby active

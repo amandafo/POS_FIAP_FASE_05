@@ -16,6 +16,7 @@ aws-dr-up:
 .PHONY: aws-platform aws-init aws-open aws-failover verify-release
 aws-platform:
 	bash scripts/aws/platform.sh primary
+	bash scripts/aws/tag-workers.sh primary
 aws-init:
 	bash scripts/aws/runtime.sh primary init
 aws-open:
