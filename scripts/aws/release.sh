@@ -10,12 +10,15 @@ esac
 [[ $active == active || $active == inactive ]] || exit 2
 services=(ngo-service donation-service volunteer-service)
 sha=$(git rev-parse "${SOLIDARY_RELEASE_SHA:-HEAD}^{commit}")
-[[ $sha =~ ^[a-f0-9]{40}$ ]]
+manifest_sha=$(git rev-parse "${SOLIDARY_MANIFEST_SHA:-$sha}^{commit}")
+[[ $sha =~ ^[a-f0-9]{40}$ && $manifest_sha =~ ^[a-f0-9]{40}$ ]]
+git diff --exit-code "$sha" "$manifest_sha" -- "${services[@]}" >/dev/null \
+  || { echo 'Mudanças em serviços requerem novo build e scan.' >&2; exit 1; }
 outside="$STATE_DIR/release"
 mkdir -p "$outside"
 scratch=$(mktemp -d "$STATE_DIR/.release-XXXXXX")
 trap 'find "$scratch" -depth -type f -delete; find "$scratch" -depth -type d -empty -delete' EXIT
-git archive "$sha" gitops/base | tar -x -C "$scratch"
+git archive "$manifest_sha" gitops/base | tar -x -C "$scratch"
 repos=$(TF_DATA_DIR="$STATE_DIR/tf-$role" terraform -chdir=infra/aws output -json registry)
 registry="$ACCOUNT.dkr.ecr.$region.amazonaws.com"
 export DOCKER_CONFIG="$scratch"
@@ -78,6 +81,6 @@ print(source,end="")
 ' "$scratch/images" "$active" > "$role/resources.yaml"
 git add "$role/resources.yaml"
 if ! git diff --cached --quiet; then
-  git commit -m "Publica SolidaryTech $role ($active) de ${sha:0:12}"
+  git commit -m "Publica SolidaryTech $role ($active) imagens ${sha:0:12} e manifests ${manifest_sha:0:12}"
 fi
 git push origin HEAD:refs/heads/gitops-live

@@ -22,8 +22,8 @@ for pair in ngo:8081 donation:8082 volunteer:8083; do
 done
 if [[ $ROLE == primary ]]; then
   forward argocd argocd-server 38080 80
-  forward observability solidary-monitoring 33000 3000
+  forward observability solidary-monitoring 33200 3000
   forward observability solidary-monitoring 39090 9090
   forward observability solidary-monitoring 39093 9093
-  forward observability solidary-loki 33100 3100
+  forward observability solidary-loki 33201 3100
 fi
