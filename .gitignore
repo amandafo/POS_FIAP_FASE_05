@@ -1,0 +1,13 @@
+**/.terraform/*
+*.tfstate*
+*.tfplan
+*.auto.tfvars
+.venv/
+__pycache__/
+.pytest_cache/
+.env
+.env.*
+!.env.example
+.local/
+kubeconfig*
+*.pem

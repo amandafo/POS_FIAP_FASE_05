@@ -1,73 +1,81 @@
 import os
-import sys
-import uuid
-import time
-import logging
+from datetime import datetime, timezone
+from uuid import uuid4
+
 import boto3
-from flask import Flask, request, jsonify
-from dotenv import load_dotenv
-
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
-log = logging.getLogger(__name__)
-
-load_dotenv()
+from boto3.dynamodb.conditions import Key
+from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
+from flask import Flask, jsonify, request
+from opentelemetry import trace
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 32768
+dynamodb = boto3.resource(
+    "dynamodb",
+    region_name=os.environ.get("AWS_REGION", "us-east-1"),
+    endpoint_url=os.environ.get("DYNAMODB_ENDPOINT_URL"),
+    config=Config(connect_timeout=3, read_timeout=4, retries={"total_max_attempts": 2}),
+)
+table = dynamodb.Table(os.environ["AWS_DYNAMODB_TABLE"])
+tracer = trace.get_tracer(__name__)
 
-AWS_REGION = os.getenv("AWS_REGION", "us-east-1")
-DYNAMODB_TABLE = os.getenv("AWS_DYNAMODB_TABLE")
 
-if not DYNAMODB_TABLE:
-    log.critical("Erro: AWS_DYNAMODB_TABLE não definida.")
-    sys.exit(1)
-
-try:
-    dynamodb = boto3.resource("dynamodb", region_name=AWS_REGION)
-    table = dynamodb.Table(DYNAMODB_TABLE)
-    log.info(f"Conectado à tabela DynamoDB: {DYNAMODB_TABLE}")
-except Exception as e:
-    log.critical(f"Falha ao conectar no DynamoDB: {e}")
-    sys.exit(1)
-
-@app.route('/health')
+@app.get("/health")
 def health():
-    return jsonify({"status": "ok", "service": "volunteer-service"})
+    return jsonify(status="ok", service="volunteer-service")
 
-@app.route('/volunteers', methods=['POST'])
-def register_volunteer():
-    data = request.get_json()
-    if not data or not all(k in data for k in ('name', 'email', 'ngo_id')):
-        return jsonify({"error": "Campos obrigatórios ausentes"}), 400
-    
-    volunteer_id = str(uuid.uuid4())
+
+@app.get("/ready")
+def ready():
+    try:
+        table.load()
+    except (BotoCoreError, ClientError):
+        return jsonify(status="unavailable"), 503
+    return jsonify(status="ready")
+
+
+@app.post("/volunteers")
+def register():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or any(
+        not isinstance(data.get(field), str) or not data[field].strip() or len(data[field]) > 100
+        for field in ("name", "email")
+    ):
+        return jsonify(error="Campos obrigatórios inválidos"), 400
+    ngo_id = data.get("ngo_id")
+    if type(ngo_id) is not int or ngo_id <= 0:
+        return jsonify(error="ngo_id inválido"), 400
     item = {
-        'volunteer_id': volunteer_id,
-        'name': data['name'],
-        'email': data['email'],
-        'ngo_id': int(data['ngo_id']),
-        'registered_at': str(int(time.time()))
+        "volunteer_id": str(uuid4()),
+        "name": data["name"].strip(),
+        "email": data["email"].strip(),
+        "ngo_id": ngo_id,
+        "registered_at": datetime.now(timezone.utc).isoformat(),
     }
-    
     try:
-        table.put_item(Item=item)
-        return jsonify(item), 201
-    except Exception as e:
-        log.error(f"Erro ao salvar voluntário no DynamoDB: {e}")
-        return jsonify({"error": "Erro interno ao processar dados"}), 500
+        with tracer.start_as_current_span("dynamodb.register_volunteer", kind=trace.SpanKind.CLIENT):
+            table.put_item(Item=item)
+    except (BotoCoreError, ClientError):
+        app.logger.error("Falha ao registrar voluntário")
+        return jsonify(error="Erro interno"), 500
+    return jsonify(item), 201
 
-@app.route('/volunteers/<int:ngo_id>', methods=['GET'])
-def get_volunteers_by_ngo(ngo_id):
+
+@app.get("/volunteers/<int:ngo_id>")
+def for_ngo(ngo_id):
+    paging = {"IndexName": "by-ngo", "KeyConditionExpression": Key("ngo_id").eq(ngo_id)}
+    items = []
     try:
-        # Nota para avaliação dos alunos: Operação Scan simplificada para fins de desenvolvimento.
-        # Em cenários complexos de produção, índices globais secundários (GSI) seriam exigidos.
-        response = table.scan(
-            FilterExpression=boto3.dynamodb.conditions.Attr('ngo_id').eq(ngo_id)
-        )
-        return jsonify(response.get('Items', [])), 200
-    except Exception as e:
-        log.error(f"Erro ao buscar dados no DynamoDB: {e}")
-        return jsonify({"error": "Erro interno"}), 500
-
-if __name__ == '__main__':
-    port = int(os.getenv("PORT", 8083))
-    app.run(host='0.0.0.0', port=port)
+        with tracer.start_as_current_span("dynamodb.volunteers_by_ngo", kind=trace.SpanKind.CLIENT):
+            while True:
+                response = table.query(**paging)
+                items.extend({**item, "ngo_id": int(item["ngo_id"])} for item in response["Items"])
+                last = response.get("LastEvaluatedKey")
+                if last is None:
+                    break
+                paging["ExclusiveStartKey"] = last
+    except (BotoCoreError, ClientError):
+        app.logger.error("Falha ao consultar voluntários")
+        return jsonify(error="Erro interno"), 500
+    return jsonify(items)

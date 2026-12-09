@@ -1,141 +1,98 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
-	"log"
+	"errors"
+	"log/slog"
 	"net/http"
 	"os"
-	"strconv"
+	"os/signal"
+	"syscall"
 	"time"
 
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/aws/session"
-	"github.com/aws/aws-sdk-go/service/sqs"
-	_ "github.com/jackc/pgx/v4/stdlib"
-	"github.com/joho/godotenv"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/sqs"
+	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
-type Donation struct {
-	ID        int       `json:"id"`
-	NgoID     int       `json:"ngo_id"`
-	Amount    float64   `json:"amount"`
-	DonorName string    `json:"donor_name"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
-type App struct {
-	DB          *sql.DB
-	SqsSvc      *sqs.SQS
-	SqsQueueURL string
-}
-
 func main() {
-	_ = godotenv.Load()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	if err := run(); err != nil {
+		slog.Error("service stopped", "error", err)
+		os.Exit(1)
+	}
+}
 
+func run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	dbURL, queueURL := os.Getenv("DATABASE_URL"), os.Getenv("AWS_SQS_URL")
+	if dbURL == "" || queueURL == "" {
+		return errors.New("DATABASE_URL and AWS_SQS_URL are required")
+	}
+	shutdownTelemetry, err := initTelemetry(ctx)
+	if err != nil {
+		return err
+	}
+	defer shutdownTelemetry()
+	db, err := sql.Open("pgx", dbURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(8)
+	db.SetMaxIdleConns(4)
+	db.SetConnMaxLifetime(30 * time.Minute)
+	cfg, err := config.LoadDefaultConfig(ctx)
+	if err != nil {
+		return err
+	}
+	client := sqs.NewFromConfig(cfg, func(options *sqs.Options) {
+		if endpoint := os.Getenv("SQS_ENDPOINT_URL"); endpoint != "" {
+			options.BaseEndpoint = aws.String(endpoint)
+		}
+	})
+	application := &app{db: db, queue: client, queueURL: queueURL}
+	workerDone := make(chan struct{})
+	go func() { defer close(workerDone); application.publishUntilStopped(ctx) }()
+	defer func() { stop(); <-workerDone }()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
+		respond(w, 200, map[string]string{"status": "ok", "service": "donation-service"})
+	})
+	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, r *http.Request) {
+		check, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := db.PingContext(check); err != nil {
+			respond(w, 503, map[string]string{"status": "unavailable"})
+			return
+		}
+		respond(w, 200, map[string]string{"status": "ready"})
+	})
+	mux.HandleFunc("GET /donations", application.list)
+	mux.HandleFunc("POST /donations", application.create)
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8082"
 	}
-
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		log.Fatal("DATABASE_URL é obrigatória")
+	server := http.Server{Addr: ":" + port, Handler: observe(mux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
+	go func() {
+		<-ctx.Done()
+		timeout, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = server.Shutdown(timeout)
+	}()
+	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
 	}
-
-	db, err := sql.Open("pgx", dbURL)
-	if err != nil || db.Ping() != nil {
-		log.Fatalf("Erro ao conectar ao banco de dados: %v", err)
-	}
-	log.Println("Conectado ao PostgreSQL (donation-service).")
-
-	var sqsSvc *sqs.SQS
-	queueURL := os.Getenv("AWS_SQS_URL")
-	region := os.Getenv("AWS_REGION")
-	if queueURL != "" && region != "" {
-		sess, _ := session.NewSession(&aws.Config{Region: aws.String(region)})
-		sqsSvc = sqs.New(sess)
-		log.Println("Integração com AWS SQS ativada.")
-	}
-
-	app := &App{DB: db, SqsSvc: sqsSvc, SqsQueueURL: queueURL}
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("/health", app.HealthHandler)
-	mux.HandleFunc("/donations", app.DonationHandler)
-
-	log.Printf("donation-service rodando na porta %s", port)
-	log.Fatal(http.ListenAndServe(":"+port, mux))
+	return nil
 }
 
-func (a *App) HealthHandler(w http.ResponseWriter, r *http.Request) {
+func respond(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	w.Write([]byte(`{"status":"ok","service":"donation-service"}`))
-}
-
-func (a *App) DonationHandler(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-
-	if r.Method == http.MethodPost {
-		var d Donation
-		if err := json.NewDecoder(r.Body).Decode(&d); err != nil {
-			http.Error(w, `{"error":"Payload inválido"}`, http.StatusBadRequest)
-			return
-		}
-
-		d.Status = "APPROVED" // Simulação de gateway de pagamento
-		err := a.DB.QueryRow(
-			"INSERT INTO donations (ngo_id, amount, donor_name, status) VALUES ($1, $2, $3, $4) RETURNING id, created_at",
-			d.NgoID, d.Amount, d.DonorName, d.Status,
-		).Scan(&d.ID, &d.CreatedAt)
-
-		if err != nil {
-			log.Printf("Erro ao salvar doação: %v", err)
-			http.Error(w, `{"error":"Erro interno"}`, http.StatusInternalServerError)
-			return
-		}
-
-		if a.SqsSvc != nil {
-			go a.sendNotificationEvent(d)
-		}
-
-		w.WriteHeader(http.StatusCreated)
-		json.NewEncoder(w).Encode(d)
-		return
-	}
-
-	if r.Method == http.MethodGet {
-		rows, err := a.DB.Query("SELECT id, ngo_id, amount, donor_name, status, created_at FROM donations ORDER BY id DESC")
-		if err != nil {
-			http.Error(w, `{"error":"Erro interno"}`, http.StatusInternalServerError)
-			return
-		}
-		defer rows.Close()
-
-		donations := []Donation{}
-		for rows.Next() {
-			var d Donation
-			rows.Scan(&d.ID, &d.NgoID, &d.Amount, &d.DonorName, &d.Status, &d.CreatedAt)
-			donations = append(donations, d)
-		}
-
-		json.NewEncoder(w).Encode(donations)
-		return
-	}
-
-	http.Error(w, `{"error":"Método não permitido"}`, http.StatusMethodNotAllowed)
-}
-
-func (a *App) sendNotificationEvent(d Donation) {
-	body, _ := json.Marshal(d)
-	_, err := a.SqsSvc.SendMessage(&sqs.SendMessageInput{
-		MessageBody: aws.String(string(body)),
-		QueueUrl:    aws.String(a.SqsQueueURL),
-	})
-	if err != nil {
-		log.Printf("Falha ao despachar evento SQS: %v", err)
-	}
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
 }

@@ -1,0 +1,59 @@
+name: SolidaryTech CI e DevSecOps
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: donation-service/go.mod
+          cache-dependency-path: donation-service/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: hashicorp/setup-terraform@v3
+      - name: Testes e análise Go
+        working-directory: donation-service
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          CGO_ENABLED=1 go test -race ./...
+          go run github.com/securego/gosec/v2/cmd/gosec@v2.22.10 -exclude-dir=.git -severity medium ./...
+      - name: Análise Python
+        run: |
+          python -m pip install bandit==1.9.2 ruff==0.14.10
+          ruff check ngo-service volunteer-service scripts tests
+          bandit -r ngo-service volunteer-service -ll
+      - name: Terraform
+        run: |
+          terraform fmt -check -recursive infra
+          terraform -chdir=infra/aws init -backend=false -input=false
+          terraform -chdir=infra/aws validate
+      - name: SCA das dependências
+        run: |
+          docker run --rm -v "$PWD:/src:ro" aquasec/trivy:0.76.2 fs \
+            --scanners vuln --severity CRITICAL --exit-code 1 --skip-dirs /src/.git /src
+      - name: Build e scan das imagens
+        run: |
+          docker compose build ngo-service donation-service volunteer-service
+          for service in ngo-service donation-service volunteer-service; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2 image \
+              --severity CRITICAL --exit-code 1 --scanners vuln "solidarytech-${service}:latest"
+          done
+      - name: Integração local
+        run: |
+          docker compose up -d
+          python3 tests/e2e.py > "$RUNNER_TEMP/solidarytech-e2e.json"
+          bash tests/local-queue.sh "$RUNNER_TEMP/solidarytech-e2e.json"
+      - name: Logs em caso de falha
+        if: failure()
+        run: docker compose logs --tail 80

@@ -1,0 +1,76 @@
+name: solidarytech
+x-aws-local: &aws-local
+  AWS_REGION: us-east-1
+  AWS_ACCESS_KEY_ID: local
+  AWS_SECRET_ACCESS_KEY: local
+  AWS_EC2_METADATA_DISABLED: "true"
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: solidary_admin
+      POSTGRES_PASSWORD: solidary_local
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./scripts/local/init-postgres.sh:/docker-entrypoint-initdb.d/00-init.sh:ro
+      - ./ngo-service/db/init.sql:/sql/ngo.sql:ro
+      - ./donation-service/db/init.sql:/sql/donation.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U solidary_admin -d donation_db && psql -U solidary_admin -d donation_db -tAc \"SELECT to_regclass('donation_outbox')\" | grep -q donation_outbox"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  sqs:
+    image: softwaremill/elasticmq-native:1.6.14
+    ports: ["127.0.0.1:29324:9324"]
+    volumes:
+      - ./scripts/local/elasticmq.conf:/opt/elasticmq.conf:ro
+  dynamodb:
+    image: amazon/dynamodb-local:2.6.1
+    command: ["-jar", "DynamoDBLocal.jar", "-inMemory", "-sharedDb"]
+  init-dynamodb:
+    build: ./volunteer-service
+    entrypoint: ["python", "/init_dynamo.py"]
+    volumes:
+      - ./scripts/local/init_dynamo.py:/init_dynamo.py:ro
+    environment:
+      <<: *aws-local
+      DYNAMODB_ENDPOINT_URL: http://dynamodb:8000
+    depends_on:
+      dynamodb:
+        condition: service_started
+  ngo-service:
+    build: ./ngo-service
+    environment:
+      DATABASE_URL: postgres://ngo_app:ngo_local@postgres:5432/ngo_db?sslmode=disable
+      OTEL_SDK_DISABLED: "true"
+    ports: ["127.0.0.1:28081:8081"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+  donation-service:
+    build: ./donation-service
+    environment:
+      <<: *aws-local
+      DATABASE_URL: postgres://donation_app:donation_local@postgres:5432/donation_db?sslmode=disable
+      SQS_ENDPOINT_URL: http://sqs:9324
+      AWS_SQS_URL: http://sqs:9324/000000000000/solidarytech-donations
+    ports: ["127.0.0.1:28082:8082"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      sqs:
+        condition: service_started
+  volunteer-service:
+    build: ./volunteer-service
+    environment:
+      <<: *aws-local
+      AWS_DYNAMODB_TABLE: SolidaryTechVolunteers
+      DYNAMODB_ENDPOINT_URL: http://dynamodb:8000
+      OTEL_SDK_DISABLED: "true"
+    ports: ["127.0.0.1:28083:8083"]
+    depends_on:
+      init-dynamodb:
+        condition: service_completed_successfully
+volumes:
+  postgres:
